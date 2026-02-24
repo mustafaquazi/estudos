@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard Auditor SEFAZ-DF (Otimizado por Pesos)</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root { --primary: #1a2a3a; --accent: #3498db; --gold: #f1c40f; --bg: #f8f9fa; }
+        body { font-family: 'Segoe UI', sans-serif; background: var(--bg); margin: 0; padding: 20px; color: #333; }
+        .container { max-width: 1100px; margin: auto; display: grid; grid-template-columns: 350px 1fr; gap: 20px; }
+        header { grid-column: 1 / span 2; text-align: center; background: var(--primary); color: white; padding: 15px; border-radius: 8px; box-shadow: 0 4px 10px rgba(0,0,0,0.2); }
+        .card { background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); }
+        h2 { color: var(--primary); margin-top: 0; font-size: 1.2em; border-bottom: 2px solid #eee; padding-bottom: 10px; }
+        label { font-weight: bold; display: block; margin-top: 10px; font-size: 0.9em; }
+        select, input, button { width: 100%; padding: 10px; margin: 8px 0; border-radius: 4px; border: 1px solid #ccc; font-size: 1em; }
+        button { background: var(--accent); color: white; border: none; cursor: pointer; font-weight: bold; transition: 0.3s; }
+        button:hover { background: #2980b9; }
+        .full-width { grid-column: 1 / span 2; }
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 0.85em; }
+        th, td { padding: 10px; border-bottom: 1px solid #eee; text-align: left; }
+        .weight-badge { background: #e74c3c; color: white; padding: 2px 6px; border-radius: 4px; font-size: 0.8em; }
+        #recomendacao { margin-top: 15px; padding: 10px; border-left: 4px solid var(--gold); background: #fffde7; font-size: 0.9em; font-style: italic; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <header>
+        <h1>SEFAZ-DF: Engenharia da Aprovação</h1>
+        <p>Foco Intensivo Otimizado por Pesos de Prova</p>
+    </header>
+
+    <div class="card">
+        <h2>📥 Registrar Sprint</h2>
+        <label>Matéria (Peso):</label>
+        <select id="materia"></select>
+        
+        <label>Acertos na Bateria (%):</label>
+        <input type="number" id="pct" min="0" max="100" placeholder="Ex: 85">
+        
+        <button onclick="registrar()">Salvar Performance</button>
+        
+        <div id="recomendacao">Selecione uma matéria para ver a análise estóica.</div>
+    </div>
+
+    <div class="card">
+        <h2>📊 Impacto na Nota Final (Score × Peso)</h2>
+        <canvas id="chartProgresso"></canvas>
+    </div>
+
+    <div class="card full-width">
+        <h2>📜 Histórico de Sprints e Evolução</h2>
+        <table id="tabelaHist">
+            <thead>
+                <tr>
+                    <th>Data</th>
+                    <th>Matéria</th>
+                    <th>Peso</th>
+                    <th>Score Real</th>
+                    <th>Nota Ponderada</th>
+                    <th>Status</th>
+                </tr>
+            </thead>
+            <tbody id="corpoHist"></tbody>
+        </table>
+    </div>
+</div>
+
+<script>
+    // Configuração de Pesos SEFAZ-DF (Aba Pesos)
+    const pesosSefaz = {
+        "Legislação Tributária DF": 3,
+        "Direito Tributário": 3,
+        "Auditoria Fiscal": 2,
+        "Contabilidade Geral/Custos": 2,
+        "TI e Análise de Dados": 2,
+        "Direito Administrativo": 1,
+        "Direito Constitucional": 1,
+        "Economia e Finanças": 1,
+        "Estatística/Raciocínio Lógico": 1,
+        "Português": 1
+    };
+
+    let historico = JSON.parse(localStorage.getItem('sefaz_pessoal')) || [];
+    let meuGrafico;
+
+    // Popular o Select
+    const select = document.getElementById('materia');
+    Object.keys(pesosSefaz).forEach(m => {
+        let opt = document.createElement('option');
+        opt.value = m;
+        opt.innerHTML = `${m} (P${pesosSefaz[m]})`;
+        select.appendChild(opt);
+    });
+
+    function registrar() {
+        const mat = select.value;
+        const p = parseInt(document.getElementById('pct').value);
+        if(!p && p !== 0) return alert("Insira o percentual.");
+
+        const entrada = {
+            data: new Date().toLocaleDateString('pt-BR'),
+            materia: mat,
+            peso: pesosSefaz[mat],
+            pct: p,
+            ponderada: (p * pesosSefaz[mat] / 100).toFixed(2)
+        };
+
+        historico.push(entrada);
+        localStorage.setItem('sefaz_pessoal', JSON.stringify(historico));
+        renderizar();
+    }
+
+    function renderizar() {
+        const corpo = document.getElementById('corpoHist');
+        corpo.innerHTML = "";
+        
+        let melhoresScores = {};
+        
+        historico.slice().reverse().forEach(h => {
+            let status = h.pct >= 85 ? "✅ DOMÍNIO" : (h.pct >= 70 ? "⚠️ AJUSTE" : "🔍 MERGULHO");
+            corpo.innerHTML += `<tr>
+                <td>${h.data}</td>
+                <td>${h.materia}</td>
+                <td><span class="weight-badge">P${h.peso}</span></td>
+                <td>${h.pct}%</td>
+                <td>${h.ponderada} pts</td>
+                <td>${status}</td>
+            </tr>`;
+            
+            if(!melhoresScores[h.materia] || melhoresScores[h.materia] < h.pct) {
+                melhoresScores[h.materia] = h.pct;
+            }
+        });
+
+        atualizarGrafico(melhoresScores);
+        gerarDica(melhoresScores);
+    }
+
+    function atualizarGrafico(scores) {
+        const ctx = document.getElementById('chartProgresso').getContext('2d');
+        const labels = Object.keys(pesosSefaz);
+        const dadosPonderados = labels.map(l => (scores[l] || 0) * pesosSefaz[l]);
+
+        if(meuGrafico) meuGrafico.destroy();
+        meuGrafico = new Chart(ctx, {
+            type: 'bar',
+            data: {
+                labels: labels,
+                datasets: [{
+                    label: 'Pontos Ponderados (Score x Peso)',
+                    data: dadosPonderados,
+                    backgroundColor: labels.map(l => pesosSefaz[l] === 3 ? '#e74c3c' : '#3498db')
+                }]
+            },
+            options: { indexAxis: 'y', scales: { x: { max: 300 } } }
+        });
+    }
+
+    function gerarDica(scores) {
+        const rec = document.getElementById('recomendacao');
+        let pendentes = Object.keys(pesosSefaz).filter(m => (scores[m] || 0) < 80 && pesosSefaz[m] === 3);
+        
+        if(pendentes.length > 0) {
+            rec.innerHTML = `<b>Alerta de Auditor:</b> Seus picos de interesse devem focar em <u>${pendentes[0]}</u>. O peso 3 exige sua intensidade máxima agora.`;
+        } else {
+            rec.innerHTML = "<b>Mente Estóica:</b> Matérias de peso alto sob controle. Explore as de peso 2 com a mesma curiosidade.";
+        }
+    }
+
+    renderizar();
+</script>
+
+</body>
+</html>
